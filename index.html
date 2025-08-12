@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image to Code</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+        
+        body {
+            background: #fafafa;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 600px;
+            width: 100%;
+        }
+        
+        h1 {
+            text-align: center;
+            font-size: 32px;
+            font-weight: 300;
+            color: #333;
+            margin-bottom: 40px;
+        }
+        
+        .upload-area {
+            border: 2px dashed #ddd;
+            border-radius: 12px;
+            padding: 60px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: white;
+        }
+        
+        .upload-area:hover {
+            border-color: #007AFF;
+            background: #f8f9ff;
+        }
+        
+        .upload-area.dragover {
+            border-color: #007AFF;
+            background: #f0f4ff;
+        }
+        
+        .upload-icon {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 20px;
+            opacity: 0.4;
+        }
+        
+        .upload-text {
+            font-size: 18px;
+            color: #666;
+            margin-bottom: 8px;
+        }
+        
+        .upload-hint {
+            font-size: 14px;
+            color: #999;
+        }
+        
+        .results {
+            margin-top: 40px;
+            display: none;
+        }
+        
+        .image-preview {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .preview-img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 8px;
+            display: block;
+            margin: 0 auto;
+        }
+        
+        .tabs {
+            display: flex;
+            background: white;
+            border-radius: 12px;
+            padding: 6px;
+            margin-bottom: 0;
+        }
+        
+        .tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            color: #666;
+            transition: all 0.2s ease;
+        }
+        
+        .tab.active {
+            background: #007AFF;
+            color: white;
+        }
+        
+        .code-output {
+            background: #1e1e1e;
+            color: #f8f8f2;
+            padding: 20px;
+            border-radius: 0 0 12px 12px;
+            font-family: 'Monaco', 'Consolas', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            min-height: 200px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+        
+        .copy-btn {
+            width: 100%;
+            padding: 14px;
+            background: #34C759;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: all 0.2s ease;
+        }
+        
+        .copy-btn:hover {
+            background: #30B254;
+        }
+        
+        .copy-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #007AFF;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Image to Code</h1>
+        
+        <div class="upload-area" id="uploadArea">
+            <div id="uploadContent">
+                <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                </svg>
+                <div class="upload-text">Drop image here or click to upload</div>
+                <div class="upload-hint">Supports JPG, PNG, GIF</div>
+            </div>
+            <div id="loadingContent" class="hidden">
+                <div class="loading"></div>
+                <div style="margin-top: 12px; color: #666;">Processing...</div>
+            </div>
+        </div>
+        
+        <input type="file" id="fileInput" accept="image/*" style="display: none;">
+        
+        <div class="results" id="results">
+            <div class="image-preview">
+                <img id="previewImage" class="preview-img" alt="Preview">
+            </div>
+            
+            <div class="tabs">
+                <div class="tab active" data-tab="html">HTML</div>
+                <div class="tab" data-tab="css">CSS</div>
+                <div class="tab" data-tab="tailwind">Tailwind</div>
+            </div>
+            
+            <div class="code-output" id="codeOutput">
+                Select a tab to view generated code
+            </div>
+            
+            <button class="copy-btn" id="copyButton">Copy Code</button>
+        </div>
+    </div>
+
+    <script>
+        let currentTab = 'html';
+        let generatedCode = {};
+
+        // Get elements
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const uploadContent = document.getElementById('uploadContent');
+        const loadingContent = document.getElementById('loadingContent');
+        const results = document.getElementById('results');
+        const previewImage = document.getElementById('previewImage');
+        const codeOutput = document.getElementById('codeOutput');
+        const copyButton = document.getElementById('copyButton');
+
+        // Upload area click - use mousedown for better compatibility
+        uploadArea.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            fileInput.click();
+        });
+
+        // Also try with regular click as backup
+        uploadArea.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setTimeout(() => {
+                fileInput.click();
+            }, 100);
+        });
+
+        // File input change
+        fileInput.addEventListener('change', function(e) {
+            const file = this.files[0];
+            if (file) {
+                handleFile(file);
+            }
+            // Reset input to allow same file selection
+            this.value = '';
+        });
+
+        // Drag and drop
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            if (e.dataTransfer.files[0]) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        // Tab switching
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                const tabName = tab.dataset.tab;
+                switchTab(tabName);
+            });
+        });
+
+        // Copy button
+        copyButton.addEventListener('click', () => {
+            const code = generatedCode[currentTab];
+            navigator.clipboard.writeText(code).then(() => {
+                copyButton.textContent = 'Copied!';
+                setTimeout(() => {
+                    copyButton.textContent = 'Copy Code';
+                }, 2000);
+            });
+        });
+
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('Please select an image file');
+                return;
+            }
+
+            // Show loading
+            uploadContent.classList.add('hidden');
+            loadingContent.classList.remove('hidden');
+
+            // Create image URL
+            const imageUrl = URL.createObjectURL(file);
+            
+            // Load image to get dimensions
+            const img = new Image();
+            img.onload = () => {
+                generateCode(imageUrl, img.width, img.height);
+                showResults(imageUrl);
+                
+                // Hide loading
+                uploadContent.classList.remove('hidden');
+                loadingContent.classList.add('hidden');
+            };
+            img.src = imageUrl;
+        }
+
+        function generateCode(imageUrl, width, height) {
+            // HTML
+            generatedCode.html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generated Image</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #f5f5f5;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <img src="${imageUrl}" width="${width}" height="${height}" alt="Generated">
+</body>
+</html>`;
+
+            // CSS
+            generatedCode.css = `/* Image Container Styles */
+.image-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+    background: #f5f5f5;
+}
+
+.generated-image {
+    max-width: 100%;
+    height: auto;
+    width: ${width}px;
+    height: ${height}px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    object-fit: cover;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    .generated-image {
+        width: 90vw;
+        height: auto;
+    }
+}`;
+
+            // Tailwind
+            generatedCode.tailwind = `<!-- Tailwind CSS Implementation -->
+<div class="flex justify-center items-center min-h-screen p-5 bg-gray-100">
+    <img 
+        src="${imageUrl}" 
+        alt="Generated Image"
+        class="max-w-full h-auto rounded-lg shadow-lg"
+        style="width: ${width}px; height: ${height}px;"
+    >
+</div>
+
+<!-- Alternative with responsive utilities -->
+<div class="flex justify-center items-center min-h-screen p-5 bg-gray-100">
+    <img 
+        src="${imageUrl}" 
+        alt="Generated Image"
+        class="w-full max-w-md h-auto rounded-lg shadow-xl object-cover md:max-w-lg lg:max-w-xl"
+    >
+</div>`;
+
+            updateCodeDisplay();
+        }
+
+        function showResults(imageUrl) {
+            previewImage.src = imageUrl;
+            results.style.display = 'block';
+        }
+
+        function switchTab(tabName) {
+            // Update tab buttons
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+            
+            currentTab = tabName;
+            updateCodeDisplay();
+        }
+
+        function updateCodeDisplay() {
+            codeOutput.textContent = generatedCode[currentTab] || 'No code generated yet';
+        }
+    </script>
+</body>
+</html>
